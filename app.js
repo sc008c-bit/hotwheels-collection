@@ -195,20 +195,13 @@ function resetGroqKey() {
 function cleanAndParseJSON(rawText) {
     let contentStr = rawText.trim();
 
-    // 1. Strip out reasoning/thinking blocks (<think>...</think>) including multiline content
+    // 1. Strip out reasoning/thinking blocks (<think>...</think>)
     contentStr = contentStr.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 
-    // 2. Strip out markdown code block fences if present
-    if (contentStr.startsWith("```")) {
-        contentStr = contentStr.replace(/```json|```/g, "").trim();
-    }
-
-    // 3. Locate and extract exact JSON boundaries ({ ... })
-    const startIdx = contentStr.indexOf('{');
-    const endIdx = contentStr.lastIndexOf('}');
-
-    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-        contentStr = contentStr.substring(startIdx, endIdx + 1);
+    // 2. Extract JSON object using regex matching
+    const jsonMatch = contentStr.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+        contentStr = jsonMatch[0];
     } else {
         throw new Error("No valid JSON object structure found in AI response.");
     }
@@ -228,17 +221,17 @@ async function identifyCarGroq(imageUrl) {
         }
     }
 
+    // Supported & Active Groq vision models
     const visionModels = [
         "qwen/qwen3.6-27b",
-        "llama-3.2-11b-vision-preview",
-        "llama-3.2-90b-vision-preview"
+        "llama-3.2-90b-vision-instruct",
+        "llama-3.2-11b-vision-instruct"
     ];
 
     let lastError = null;
 
     for (const modelName of visionModels) {
         try {
-            // Direct API call without extra markdown formatting
             const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
                 method: "POST",
                 headers: {
@@ -256,12 +249,12 @@ async function identifyCarGroq(imageUrl) {
                                     text: `You are an expert Hot Wheels collector and historian. Analyze this photo carefully.
 Determine its SPECIFIC Edition or Sub-series based on packaging, paint, graphics, or casting style.
 
-Return ONLY a raw valid JSON object with these 4 keys (no markdown text or code blocks outside the JSON):
+Return ONLY a JSON object formatted exactly like this:
 {
-  "name": "exact casting/car name",
+  "name": "exact casting name",
   "year": 2026,
-  "series": "exact series or edition",
-  "desc": "1-sentence collector summary"
+  "series": "exact series",
+  "desc": "summary"
 }`
                                 },
                                 {
