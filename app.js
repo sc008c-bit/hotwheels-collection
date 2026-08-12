@@ -195,15 +195,17 @@ function resetGroqKey() {
 function cleanAndParseJSON(rawText) {
     let contentStr = rawText.trim();
 
-    // 1. Strip out reasoning/thinking blocks (<think>...</think>)
+    // 1. Strip reasoning/thinking blocks (<think>...</think>) including inner newlines
     contentStr = contentStr.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 
-    // 2. Extract JSON object using regex matching
-    const jsonMatch = contentStr.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-        contentStr = jsonMatch[0];
+    // 2. Locate and extract exact JSON object substring ({ ... })
+    const startIdx = contentStr.indexOf('{');
+    const endIdx = contentStr.lastIndexOf('}');
+
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+        contentStr = contentStr.substring(startIdx, endIdx + 1);
     } else {
-        throw new Error("No valid JSON object structure found in AI response.");
+        throw new Error("No valid JSON structure found in AI response.");
     }
 
     return JSON.parse(contentStr);
@@ -221,82 +223,61 @@ async function identifyCarGroq(imageUrl) {
         }
     }
 
-    // Supported & Active Groq vision models
-    const visionModels = [
-        "qwen/qwen3.6-27b",
-        "llama-3.2-90b-vision-instruct",
-        "llama-3.2-11b-vision-instruct"
-    ];
-
-    let lastError = null;
-
-    for (const modelName of visionModels) {
-        try {
-            const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${apiKey}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    model: modelName,
-                    messages: [
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            model: "qwen/qwen3.6-27b",
+            response_format: { type: "json_object" },
+            messages: [
+                {
+                    role: "user",
+                    content: [
                         {
-                            role: "user",
-                            content: [
-                                {
-                                    type: "text",
-                                    text: `You are an expert Hot Wheels collector and historian. Analyze this photo carefully.
+                            type: "text",
+                            text: `You are an expert Hot Wheels collector and historian. Analyze this photo carefully.
 Determine its SPECIFIC Edition or Sub-series based on packaging, paint, graphics, or casting style.
 
-Return ONLY a JSON object formatted exactly like this:
+Return ONLY a valid JSON object formatted with these exact keys:
 {
   "name": "exact casting name",
   "year": 2026,
   "series": "exact series",
-  "desc": "summary"
+  "desc": "1-sentence collector summary"
 }`
-                                },
-                                {
-                                    type: "image_url",
-                                    image_url: { url: imageUrl }
-                                }
-                            ]
+                        },
+                        {
+                            type: "image_url",
+                            image_url: { url: imageUrl }
                         }
-                    ],
-                    temperature: 0.1,
-                    max_tokens: 300
-                })
-            });
-
-            if (!response.ok) {
-                if (response.status === 401 || response.status === 403) {
-                    localStorage.removeItem('groq_key');
-                    throw new Error("Invalid or expired Groq API key. Stored key removed.");
+                    ]
                 }
-                const errData = await response.json().catch(() => ({}));
-                throw new Error(`Model ${modelName} returned status ${response.status}: ${errData.error?.message || "Request failed"}`);
-            }
+            ],
+            temperature: 0.1,
+            max_tokens: 300
+        })
+    });
 
-            const data = await response.json();
-            const rawContent = data.choices[0]?.message?.content;
-            
-            if (!rawContent) {
-                throw new Error("Empty response received from Groq API.");
-            }
-
-            return cleanAndParseJSON(rawContent);
-
-        } catch (err) {
-            console.warn(`Attempt with ${modelName} failed:`, err.message);
-            lastError = err;
-            if (err.message.includes("Invalid or expired")) {
-                throw err;
-            }
+    if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+            localStorage.removeItem('groq_key');
+            throw new Error("Invalid or expired Groq API key. Stored key removed.");
         }
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(`Groq API Error (${response.status}): ${errData.error?.message || "Request failed"}`);
     }
 
-    throw lastError || new Error("All Groq vision models failed to process image.");
+    const data = await response.json();
+    const rawContent = data.choices[0]?.message?.content;
+    
+    if (!rawContent) {
+        throw new Error("Empty response received from Groq API.");
+    }
+
+    return cleanAndParseJSON(rawContent);
 }
 
 // --- Batch Process Upload ---
@@ -355,7 +336,7 @@ async function processBatchCarUpload() {
             saveCollection();
             renderCatalog(cars);
 
-            // 4. Pause briefly between photos
+            // 4. Pause briefly between photos to protect rate limits
             if (i < files.length - 1) {
                 progressDiv.innerText = `⏳ Pausing 3s between photos...`;
                 await delay(3000); 
