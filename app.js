@@ -228,18 +228,18 @@ async function identifyCarGroq(imageUrl) {
         }
     }
 
-    // Supported vision models in order of priority
     const visionModels = [
+        "qwen/qwen3.6-27b",
         "llama-3.2-11b-vision-preview",
-        "llama-3.2-90b-vision-preview",
-        "qwen/qwen3.6-27b"
+        "llama-3.2-90b-vision-preview"
     ];
 
     let lastError = null;
 
     for (const modelName of visionModels) {
         try {
-           const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            // Direct API call without extra markdown formatting
+            const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${apiKey}`,
@@ -362,7 +362,7 @@ async function processBatchCarUpload() {
             saveCollection();
             renderCatalog(cars);
 
-            // 4. Pause briefly between photos to protect API rate limits
+            // 4. Pause briefly between photos
             if (i < files.length - 1) {
                 progressDiv.innerText = `⏳ Pausing 3s between photos...`;
                 await delay(3000); 
