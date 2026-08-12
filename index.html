@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hot Wheels Skeuomorphic Vault</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet"></script>
+
+    <style>
+        /* --- Base Setup --- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', 'Arial Black', sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at center, #1e3c72 0%, #2a5298 40%, #0f172a 100%);
+            background-attachment: fixed;
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        /* --- Heavy Skeuomorphic Glass Styling --- */
+        .skeuo-glass {
+            background: linear-gradient(
+                135deg, 
+                rgba(255, 255, 255, 0.35) 0%, 
+                rgba(255, 255, 255, 0.1) 50%, 
+                rgba(0, 0, 0, 0.25) 51%, 
+                rgba(255, 255, 255, 0.15) 100%
+            );
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-bottom-color: rgba(0, 0, 0, 0.5);
+            border-right-color: rgba(0, 0, 0, 0.4);
+            border-radius: 12px;
+            box-shadow: 
+                0 10px 25px rgba(0, 0, 0, 0.6),
+                inset 0 1px 1px rgba(255, 255, 255, 0.8),
+                inset 0 -2px 5px rgba(0, 0, 0, 0.4);
+            position: relative;
+        }
+
+        .skeuo-glass::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 40%;
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.02) 100%);
+            pointer-events: none;
+            border-radius: 10px 10px 100% 100% / 10px 10px 20px 20px;
+        }
+
+        /* --- Sidebar Navigation --- */
+        aside {
+            width: 260px;
+            flex-shrink: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: calc(100vh - 40px);
+            position: sticky;
+            top: 20px;
+        }
+
+        .brand-title {
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #ffcc00;
+            text-transform: uppercase;
+            text-shadow: 2px 2px 4px #000;
+            text-align: center;
+        }
+
+        .nav-menu {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .nav-item button, .skeuo-btn {
+            width: 100%;
+            padding: 12px 18px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-bottom-color: rgba(0, 0, 0, 0.6);
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0.3));
+            color: #fff;
+            font-weight: bold;
+            font-size: 1rem;
+            text-transform: uppercase;
+            text-align: left;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            transition: all 0.2s ease;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+        }
+
+        .nav-item button:hover, .nav-item button.active, .skeuo-btn:hover {
+            background: linear-gradient(to bottom, #ff9900 0%, #cc3300 100%);
+            border-color: #ffcc00;
+            transform: translateX(4px);
+            box-shadow: 0 0 12px rgba(255, 204, 0, 0.6);
+        }
+
+        /* --- Main Content Area --- */
+        .content-area {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        header {
+            padding: 15px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: #ffcc00;
+            text-transform: uppercase;
+            text-shadow: 3px 3px 0 #000, 0 5px 10px rgba(0,0,0,0.5);
+        }
+
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .search-box {
+            padding: 10px 18px;
+            border-radius: 20px;
+            border: 2px solid rgba(0, 0, 0, 0.6);
+            background: linear-gradient(to bottom, #111, #333);
+            color: #fff;
+            font-weight: bold;
+            outline: none;
+            box-shadow: inset 0 3px 6px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.4);
+            width: 220px;
+        }
+
+        /* Mode Switch Button */
+        .mode-toggle-btn {
+            padding: 8px 14px;
+            font-size: 0.85rem;
+            border-radius: 20px;
+            background: linear-gradient(to bottom, #28a745, #1e7e34);
+            border: 1px solid rgba(255,255,255,0.5);
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.4);
+            text-transform: uppercase;
+        }
+
+        .mode-toggle-btn.public {
+            background: linear-gradient(to bottom, #dc3545, #a71d2a);
+        }
+
+        /* --- Page Sections --- */
+        .page-section {
+            display: none;
+        }
+
+        .page-section.active {
+            display: block;
+        }
+
+        .info-card {
+            padding: 30px;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+
+        .info-card h2 {
+            color: #ffcc00;
+            margin-bottom: 15px;
+            text-shadow: 2px 2px 4px #000;
+        }
+
+        .upload-box {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .upload-box input[type="file"] {
+            background: rgba(0,0,0,0.4);
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.3);
+            color: #fff;
+        }
+
+        /* Status Progress Bar Styling */
+        #uploadProgress {
+            display: none;
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 204, 0, 0.5);
+            font-weight: bold;
+            color: #ffcc00;
+            text-align: center;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.8);
+        }
+
+        /* --- Catalog Grid & Cards --- */
+        .catalog {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 20px;
+        }
+
+        .car-card {
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            cursor: pointer;
+        }
+
+        .car-card:hover {
+            transform: translateY(-6px) scale(1.02);
+            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.8), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+        }
+
+        .img-container {
+            border: 2px solid rgba(0, 0, 0, 0.6);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
+            margin-bottom: 12px;
+            background: #000;
+        }
+
+        .car-img {
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .car-title {
+            font-size: 1.2rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            text-shadow: 2px 2px 4px #000;
+        }
+
+        .car-details {
+            font-size: 0.9rem;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: auto;
+        }
+
+        .tag {
+            background: linear-gradient(to bottom, #e63946, #900c3f);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .edit-btn {
+            margin-top: 10px;
+            padding: 6px;
+            font-size: 0.8rem;
+            border-radius: 5px;
+            background: #2196F3;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        /* --- Modal Popup --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-card {
+            width: 90%;
+            max-width: 550px;
+            padding: 25px;
+            position: relative;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: #e63946;
+            color: #fff;
+            border: 1px solid #fff;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 2px 5px #000;
+        }
+
+        .modal-img {
+            width: 100%;
+            height: 250px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 2px solid #000;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="skeuo-glass">
+        <div class="brand-title">🏎️ HW Garage</div>
+        <ul class="nav-menu">
+            <li class="nav-item"><button class="active" onclick="switchTab('home', this)">🏠 Home</button></li>
+            <li class="nav-item" id="scannerNavItem"><button onclick="switchTab('add', this)">⚡ AI Scanner</button></li>
+            <li class="nav-item"><button onclick="switchTab('about', this)">ℹ️ About</button></li>
+            <li class="nav-item"><button onclick="switchTab('qna', this)">❓ Q&A</button></li>
+        </ul>
+    </aside>
+
+    <div class="content-area">
+        
+        <header class="skeuo-glass">
+            <h1 id="pageTitle">Main Collection</h1>
+            <div class="header-controls">
+                <input type="text" id="searchInput" class="search-box" placeholder="Search cars..." onkeyup="filterCars()">
+                <button id="modeToggleBtn" class="mode-toggle-btn" onclick="toggleSiteMode()">⚙️ Mode: Admin</button>
+            </div>
+        </header>
+
+        <section id="home" class="page-section active">
+            <main class="catalog" id="carCatalog"></main>
+        </section>
+
+        <section id="add" class="page-section">
+            <div class="info-card skeuo-glass">
+                <h2>⚡ Browser AI Batch Scanner</h2>
+                <p>Select your photos from your <b>HW</b> folder at once! The local browser AI will analyze each photo's visual features to auto-detect and catalog your cars.</p>
+                <div class="upload-box">
+                    <input type="file" id="carImageInput" accept="image/*" multiple>
+                    <button onclick="processBatchCarUpload()" class="skeuo-btn" style="text-align: center;">Scan & Upload Selected Photos</button>
+                    <div id="uploadProgress"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="about" class="page-section">
+            <div class="info-card skeuo-glass">
+                <h2>About My Hot Wheels Collection</h2>
+                <p>Welcome to my private Hot Wheels Showcase! I have been collecting diecast cars, focusing on iconic castings, JDM classics, muscle cars, and rare Treasure Hunts.</p>
+            </div>
+        </section>
+
+        <section id="qna" class="page-section">
+            <div class="info-card skeuo-glass">
+                <h2>Frequently Asked Questions</h2>
+                <br>
+                <h3>Q: Are any of these cars for trade or sale?</h3>
+                <p>A: Currently, this website is for showcase purposes only!</p>
+            </div>
+        </section>
+
+    </div>
+
+    <div class="modal-overlay" id="carModal">
+        <div class="modal-card skeuo-glass">
+            <button class="close-btn" onclick="closeModal()">✕</button>
+            <h2 id="modalTitle" style="color: #ffcc00; text-transform: uppercase;"></h2>
+            <img id="modalImg" class="modal-img" src="" alt="Car Detail">
+            <p id="modalSeries" style="font-weight: bold; margin-bottom: 8px;"></p>
+            <p id="modalYear" style="color: #ccc; margin-bottom: 12px;"></p>
+            <p id="modalDesc" style="font-size: 0.95rem; line-height: 1.4;"></p>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
